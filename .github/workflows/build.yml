@@ -11,6 +11,21 @@ jobs:
       - uses: actions/checkout@v4
       - name: Unzip project
         run: unzip -o fabric-client-mod.zip
+      - name: Patch drawBorder for 1.21.11
+        working-directory: clientmod/src/main/java/com/example/clientmod
+        run: |
+          sed -i 's/ctx\.drawBorder(/Gfx.border(ctx, /g' Crosshair.java Hud.java
+          sed -i '$ d' Gfx.java
+          cat >> Gfx.java <<'EOF'
+
+              public static void border(DrawContext ctx, int x, int y, int w, int h, int color) {
+                  ctx.fill(x, y, x + w, y + 1, color);
+                  ctx.fill(x, y + h - 1, x + w, y + h, color);
+                  ctx.fill(x, y + 1, x + 1, y + h - 1, color);
+                  ctx.fill(x + w - 1, y + 1, x + w, y + h - 1, color);
+              }
+          }
+          EOF
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -19,8 +34,12 @@ jobs:
         with:
           gradle-version: 9.2.1
       - name: Build
+        shell: bash
         working-directory: clientmod
-        run: gradle build --no-daemon
+        run: gradle build --no-daemon 2>&1 | tee build.log
+      - name: Show errors
+        if: failure()
+        run: grep -B1 -A3 "error:" clientmod/build.log | head -60
       - uses: actions/upload-artifact@v4
         with:
           name: clientmod-jar
